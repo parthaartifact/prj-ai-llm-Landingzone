@@ -1,0 +1,128 @@
+# =============================================================================
+#  LLM Gateway configuration (LiteLLM proxy)
+#  - Every value that is environment-specific comes from env vars / Secret Manager
+#  - Model names below are EXAMPLES: replace with the model versions approved
+#    in your organisation's model catalogue (see docs/model-catalogue.md).
+# =============================================================================
+
+# -----------------------------------------------------------------------------
+# 1. Model catalogue – the ONLY models applications are allowed to call.
+#    Apps call the alias on the left (model_name), never the provider directly.
+# -----------------------------------------------------------------------------
+model_list:
+  # --- Tier 1: fast / cheap (default) ---------------------------------------
+  - model_name: chat-fast
+    litellm_params:
+      model: vertex_ai/gemini-2.5-flash
+      vertex_project: os.environ/GCP_PROJECT_ID
+      vertex_location: os.environ/VERTEX_LOCATION
+    model_info:
+      tier: fast
+      data_classification_max: confidential
+
+  # --- Tier 2: high-reasoning -----------------------------------------------
+  - model_name: chat-reasoning
+    litellm_params:
+      model: vertex_ai/gemini-2.5-pro
+      vertex_project: os.environ/GCP_PROJECT_ID
+      vertex_location: os.environ/VERTEX_LOCATION
+    model_info:
+      tier: reasoning
+      data_classification_max: confidential
+
+  # --- Third-party model served via Vertex AI Model Garden (stays on GCP) ----
+  # Enable the model in Model Garden first and confirm regional availability.
+  # - model_name: chat-claude
+  #   litellm_params:
+  #     model: vertex_ai/claude-sonnet-4@20250514
+  #     vertex_project: os.environ/GCP_PROJECT_ID
+  #     vertex_location: us-east5
+
+  # --- Embeddings ------------------------------------------------------------
+  - model_name: embed-default
+    litellm_params:
+      model: vertex_ai/text-embedding-005
+      vertex_project: os.environ/GCP_PROJECT_ID
+      vertex_location: os.environ/VERTEX_LOCATION
+
+  # --- OPTIONAL external provider (requires enable_external_providers=true) --
+  # - model_name: chat-openai
+  #   litellm_params:
+  #     model: openai/gpt-4o-mini
+  #     api_key: os.environ/OPENAI_API_KEY
+
+# -----------------------------------------------------------------------------
+# 2. Routing, retries and fallbacks
+# -----------------------------------------------------------------------------
+router_settings:
+  routing_strategy: simple-shuffle
+  num_retries: 2
+  timeout: 120
+  allowed_fails: 3
+  cooldown_time: 30
+  # If the reasoning tier is unavailable/retired, degrade gracefully.
+  fallbacks:
+    - chat-reasoning: ["chat-fast"]
+  # If the prompt exceeds the context window, move to the larger model.
+  context_window_fallbacks:
+    - chat-fast: ["chat-reasoning"]
+  # Shared state across Cloud Run instances (TPM/RPM limits, cooldowns)
+  redis_url: os.environ/REDIS_URL
+
+# -----------------------------------------------------------------------------
+# 3. Caching, logging, guardrail callbacks
+# -----------------------------------------------------------------------------
+litellm_settings:
+  drop_params: true
+  request_timeout: 120
+  set_verbose: false
+  json_logs: true
+
+  # Exact-match response cache in Memorystore.
+  # For SEMANTIC caching switch type to "redis-semantic" – this needs a Redis
+  # backend with vector search support (see docs/finops.md).
+  cache: true
+  cache_params:
+    type: redis
+    url: os.environ/REDIS_URL
+    ttl: 3600
+    supported_call_types: ["acompletion", "completion", "aembedding", "embedding"]
+
+  # OpenTelemetry traces -> sidecar collector -> Cloud Trace
+  callbacks: ["otel"]
+
+  # Never write prompt / response bodies to logs or traces (PII safety).
+  turn_off_message_logging: true
+
+# -----------------------------------------------------------------------------
+# 4. Central guardrails – applied to EVERY request (default_on: true)
+# -----------------------------------------------------------------------------
+guardrails:
+  - guardrail_name: model-armor-input
+    litellm_params:
+      guardrail: model_armor_guardrail.ModelArmorGuardrail
+      mode: pre_call
+      default_on: true
+
+  - guardrail_name: model-armor-output
+    litellm_params:
+      guardrail: model_armor_guardrail.ModelArmorGuardrail
+      mode: post_call
+      default_on: true
+
+# -----------------------------------------------------------------------------
+# 5. Platform settings – virtual keys, budgets, spend tracking
+# -----------------------------------------------------------------------------
+general_settings:
+  master_key: os.environ/LITELLM_MASTER_KEY
+  database_url: os.environ/DATABASE_URL
+  # Only virtual keys created by the platform team are accepted.
+  allow_requests_on_db_unavailable: false
+  disable_spend_logs: false
+  # Admin UI is disabled – administration is done via API / automation only.
+  disable_admin_ui: true
+  # Do not store request/response bodies in the spend log table.
+  store_prompts_in_spend_logs: false
+  # Proxy-wide safety nets (per-key limits are set at key creation)
+  max_parallel_requests: 500
+  global_max_parallel_requests: 2000

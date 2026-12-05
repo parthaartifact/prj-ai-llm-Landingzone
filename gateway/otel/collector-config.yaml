@@ -1,0 +1,52 @@
+# OpenTelemetry Collector (sidecar) – receives OTLP from LiteLLM on localhost
+# and exports to Google Cloud Trace / Managed Service for Prometheus.
+extensions:
+  health_check:
+    endpoint: 0.0.0.0:13133
+
+receivers:
+  otlp:
+    protocols:
+      grpc:
+        endpoint: localhost:4317
+      http:
+        endpoint: localhost:4318
+
+processors:
+  memory_limiter:
+    check_interval: 1s
+    limit_percentage: 65
+    spike_limit_percentage: 20
+  resourcedetection:
+    detectors: [env, gcp]
+    timeout: 5s
+  # Defence in depth: strip any prompt/completion content attributes
+  attributes/strip_content:
+    actions:
+      - key: gen_ai.prompt
+        action: delete
+      - key: gen_ai.completion
+        action: delete
+      - key: llm.prompts
+        action: delete
+      - key: llm.completions
+        action: delete
+  batch:
+    send_batch_size: 200
+    timeout: 5s
+
+exporters:
+  googlecloud: {}
+  googlemanagedprometheus: {}
+
+service:
+  extensions: [health_check]
+  pipelines:
+    traces:
+      receivers: [otlp]
+      processors: [memory_limiter, resourcedetection, attributes/strip_content, batch]
+      exporters: [googlecloud]
+    metrics:
+      receivers: [otlp]
+      processors: [memory_limiter, resourcedetection, batch]
+      exporters: [googlemanagedprometheus]

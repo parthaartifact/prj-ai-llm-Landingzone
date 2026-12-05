@@ -1,0 +1,30 @@
+# Copy to terraform.tfvars (git-ignored) and fill in.
+project_id           = "my-llm-lz-dev"
+prefix               = "llmlz"
+environment          = "dev"
+region               = "asia-south1"
+vertex_location      = "asia-south1"
+model_armor_location = "asia-south1"
+
+# Built by `make image` (or CI) and pushed to the Artifact Registry repo created in phase 1.
+gateway_image = "asia-south1-docker.pkg.dev/my-llm-lz-dev/llmlz-dev-images/llm-gateway:v0.1.0"
+
+gateway_subnet_cidr  = "10.10.0.0/24"
+high_availability    = false          # cost-saving in dev
+sql_tier             = "db-custom-1-3840"
+redis_memory_gb      = 1
+min_instances        = 0
+max_instances        = 3
+kms_protection_level = "SOFTWARE"
+deletion_protection  = false
+
+invoker_members = [
+  "group:ai-developers@example.com",
+]
+
+alert_emails = ["platform-oncall@example.com"]
+
+labels = {
+  cost-center = "ai-platform"
+  owner       = "platform-team"
+}

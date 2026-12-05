@@ -1,0 +1,44 @@
+# Copy to terraform.tfvars (git-ignored) and fill in.
+project_id           = "my-llm-lz-prod"
+prefix               = "llmlz"
+environment          = "prod"
+region               = "asia-south1"
+vertex_location      = "asia-south1"
+model_armor_location = "asia-south1"
+
+gateway_image = "asia-south1-docker.pkg.dev/my-llm-lz-prod/llmlz-prod-images/llm-gateway:v1.0.0"
+
+gateway_subnet_cidr  = "10.20.0.0/24"
+high_availability    = true
+sql_tier             = "db-custom-2-7680"
+redis_memory_gb      = 5
+min_instances        = 2               # no cold starts in prod
+max_instances        = 30
+kms_protection_level = "HSM"
+deletion_protection  = true
+
+# Only service accounts of onboarded applications – never allUsers / allAuthenticatedUsers
+invoker_members = [
+  "serviceAccount:claims-agent@app-claims-prod.iam.gserviceaccount.com",
+  "serviceAccount:support-rag@app-support-prod.iam.gserviceaccount.com",
+]
+
+alert_emails = ["platform-oncall@example.com"]
+
+# Optional: approved external provider (needs security sign-off)
+enable_external_providers = false
+external_provider_cidrs   = []
+external_provider_secrets = {
+  # "openai-api-key" = "OPENAI_API_KEY"
+}
+
+# Optional: VPC Service Controls (org-level). Start in dry-run.
+enable_vpc_sc    = false
+access_policy_id = ""
+vpc_sc_dry_run   = true
+
+labels = {
+  cost-center = "ai-platform"
+  owner       = "platform-team"
+  data-class  = "confidential"
+}

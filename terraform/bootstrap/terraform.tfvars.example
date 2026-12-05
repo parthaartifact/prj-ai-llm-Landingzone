@@ -1,0 +1,3 @@
+project_id        = "my-llm-lz-prod"
+region            = "asia-south1"
+github_repository = "parthaartifact/prj-ai-llm-Landingzone"
